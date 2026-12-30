@@ -15,10 +15,6 @@ public final class GameStorage {
     private GameStorage() {
     }
 
-    public static boolean saveExists() {
-        return Files.isRegularFile(SAVE_FILE);
-    }
-
     public static void save(Board board, BigInteger bestScore) {
         StringBuilder sb = new StringBuilder();
         sb.append("score=").append(board.getScore()).append('\n');

@@ -31,14 +31,25 @@ public class GameFrame extends JFrame {
         setLayout(new BorderLayout());
 
         add(buildTopBar(), BorderLayout.NORTH);
-        if (GameStorage.saveExists() && promptContinue()) {
-            continueGame();
-        } else {
-            startNewGame();
-        }
+        openSavedOrNewGame();
 
         pack();
         setLocationRelativeTo(null);
+    }
+
+    /** Resumes the autosave unless the player deliberately gives it up. The best score survives either way. */
+    private void openSavedOrNewGame() {
+        GameStorage.Loaded saved = GameStorage.load();
+        if (saved == null) {
+            startNewGame();
+            return;
+        }
+        bestScore = saved.bestScore;
+        if (promptContinue() || !confirmAbandon(saved.score)) {
+            continueGame(saved);
+        } else {
+            startNewGame();
+        }
     }
 
     private boolean promptContinue() {
@@ -52,7 +63,8 @@ public class GameFrame extends JFrame {
                 null,
                 options,
                 options[0]);
-        return choice == 0;
+        // Only an explicit "New Game" gives up the save; closing the prompt continues it.
+        return choice != 1;
     }
 
     private JPanel buildTopBar() {
@@ -88,7 +100,7 @@ public class GameFrame extends JFrame {
         backButton.addActionListener(e -> gamePanel.undo());
 
         JButton newGameButton = new JButton("New Game");
-        newGameButton.addActionListener(e -> startNewGame());
+        newGameButton.addActionListener(e -> confirmNewGame());
 
         JPanel buttonRow = new JPanel(new FlowLayout(FlowLayout.CENTER, 14, 0));
         buttonRow.setOpaque(false);
@@ -109,20 +121,42 @@ public class GameFrame extends JFrame {
         return top;
     }
 
+    private void confirmNewGame() {
+        if (confirmAbandon(board.getScore())) {
+            startNewGame();
+        }
+    }
+
+    /**
+     * Asks before throwing away a game in progress, since starting over overwrites the
+     * autosave. Anything but an explicit "Start New Game" counts as no.
+     */
+    private boolean confirmAbandon(BigInteger score) {
+        if (score.signum() == 0) {
+            return true; // Nothing merged yet, so there's no progress to lose.
+        }
+        Object[] options = {"Start New Game", "Keep Playing"};
+        int choice = JOptionPane.showOptionDialog(
+                this,
+                "Start a new game?\nYour current game (score " + Ladder.formatApprox(score)
+                        + ") will be lost.",
+                "New Game",
+                JOptionPane.DEFAULT_OPTION,
+                JOptionPane.WARNING_MESSAGE,
+                null,
+                options,
+                options[1]);
+        return choice == 0;
+    }
+
     private void startNewGame() {
         board = new Board();
         attachGamePanel();
     }
 
-    private void continueGame() {
-        GameStorage.Loaded loaded = GameStorage.load();
-        if (loaded == null) {
-            startNewGame();
-            return;
-        }
+    private void continueGame(GameStorage.Loaded loaded) {
         board = new Board();
         board.loadState(loaded.rungIndices, loaded.score, loaded.highestEverRungIndex, loaded.windowFloor);
-        bestScore = bestScore.max(loaded.bestScore);
         attachGamePanel();
     }
 
